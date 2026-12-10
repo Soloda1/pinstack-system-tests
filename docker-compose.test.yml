@@ -61,6 +61,8 @@ services:
     depends_on:
       user-migrator-test:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     volumes:
       - ./config/user-service/test-config.yaml:/app/config/config.yaml:ro
     environment:

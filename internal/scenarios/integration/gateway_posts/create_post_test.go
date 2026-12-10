@@ -1,8 +1,10 @@
 package gateway_posts
 
 import (
+	"fmt"
 	"github.com/soloda1/pinstack-proto-definitions/custom_errors"
 	"testing"
+	"time"
 
 	"github.com/Soloda1/pinstack-system-tests/internal/fixtures"
 	"github.com/stretchr/testify/assert"
@@ -182,4 +184,85 @@ func TestCreatePostValidationErrors(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.expectedErr)
 		})
 	}
+}
+
+func TestCreateAndUpdatePostWithRepeatedTags(t *testing.T) {
+	t.Parallel()
+	tc := NewTestContext()
+	defer tc.Cleanup()
+
+	token, userID, teardown := setupCreatePostTest(t, tc)
+	defer teardown()
+	tc.APIClient.SetToken(token)
+
+	prefix := fmt.Sprintf("repeated-%d", time.Now().UnixNano())
+	common, initial, replacement := prefix+"-common", prefix+"-initial", prefix+"-replacement"
+	request := fixtures.CreatePostRequest{
+		Title:   "Repeated tags",
+		Content: "One link per distinct tag.",
+		Tags:    []string{common, initial, common, initial},
+	}
+	created, err := tc.PostClient.CreatePost(request)
+	require.NoError(t, err)
+	tc.TrackPostForCleanup(created.ID, userID, token)
+	assert.ElementsMatch(t, []string{common, initial}, postTagNames(created.Tags))
+
+	retrieved, err := tc.PostClient.GetPostByID(created.ID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{common, initial}, postTagNames(retrieved.Tags))
+
+	_, err = tc.PostClient.UpdatePost(created.ID, fixtures.UpdatePostRequest{
+		Tags: []string{common, replacement, replacement, common},
+	})
+	require.NoError(t, err)
+	updated, err := tc.PostClient.GetPostByID(created.ID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{common, replacement}, postTagNames(updated.Tags))
+}
+
+func postTagNames(tags []fixtures.Tag) []string {
+	names := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		names = append(names, tag.Name)
+	}
+	return names
+}
+
+func TestCreatePostOrdersEqualMediaPositions(t *testing.T) {
+	t.Parallel()
+	tc := NewTestContext()
+	defer tc.Cleanup()
+
+	token, userID, teardown := setupCreatePostTest(t, tc)
+	defer teardown()
+	tc.APIClient.SetToken(token)
+
+	request := fixtures.CreatePostRequest{
+		Title:   "Attachment order",
+		Content: "Attachments can share the same position.",
+		MediaItems: []fixtures.MediaItemInput{
+			{URL: "https://example.test/tied-first.png", Type: "image", Position: 4},
+			{URL: "https://example.test/position-two.png", Type: "image", Position: 2},
+			{URL: "https://example.test/tied-second.png", Type: "image", Position: 4},
+		},
+	}
+	created, err := tc.PostClient.CreatePost(request)
+	require.NoError(t, err)
+	tc.TrackPostForCleanup(created.ID, userID, token)
+
+	require.Len(t, created.Media, 3)
+	assert.Equal(t, request.MediaItems[1].URL, created.Media[0].URL)
+	assert.Equal(t, request.MediaItems[0].URL, created.Media[1].URL)
+	assert.Equal(t, request.MediaItems[2].URL, created.Media[2].URL)
+	assert.Less(t, created.Media[1].ID, created.Media[2].ID)
+
+	retrieved, err := tc.PostClient.GetPostByID(created.ID)
+	require.NoError(t, err)
+	assert.Equal(t, created.Media, retrieved.Media)
+
+	listed, err := tc.PostClient.ListPosts(userID, time.Time{}, time.Time{}, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, listed.Posts, 1)
+	assert.Equal(t, created.ID, listed.Posts[0].ID)
+	assert.Equal(t, created.Media, listed.Posts[0].Media)
 }

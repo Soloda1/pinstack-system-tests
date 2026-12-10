@@ -1,3 +1,7 @@
+# Bound DNS waits for optional gRPC service-config lookups in the test network.
+x-test-dns-options: &test-dns-options
+  - "timeout:1"
+
 services:
   ######################
   # Postgres (user-service)
@@ -137,6 +141,7 @@ services:
     command: ./migrator -command up
 
   auth-service-test:
+    dns_opt: *test-dns-options
     container_name: pinstack-auth-service-test
     build:
       context: ${AUTH_SERVICE_CONTEXT:-https://github.com/Soloda1/pinstack-auth-service.git}
@@ -220,6 +225,7 @@ services:
     command: ./migrator -command up
 
   post-service-test:
+    dns_opt: *test-dns-options
     container_name: pinstack-post-service-test
     build:
       context: ${POST_SERVICE_CONTEXT:-https://github.com/Soloda1/pinstack-post-service.git}
@@ -305,6 +311,7 @@ services:
     command: ./migrator -command up
 
   relation-service-test:
+    dns_opt: *test-dns-options
     container_name: pinstack-relation-service-test
     build:
       context: ${RELATION_SERVICE_CONTEXT:-https://github.com/Soloda1/pinstack-relation-service.git}
@@ -344,6 +351,7 @@ services:
   # API Gateway
   ##################
   api-gateway-test:
+    dns_opt: *test-dns-options
     container_name: pinstack-api-gateway-test
     build:
       context: ${API_GATEWAY_CONTEXT:-https://github.com/Soloda1/pinstack-api-gateway.git}
@@ -377,7 +385,7 @@ services:
   # Kafka (упрощенная конфигурация для экономии памяти)
   ##################
   kafka-test:
-    image: confluentinc/cp-kafka:latest
+    image: &test-kafka-image confluentinc/cp-kafka@sha256:aacc720b6b59b90ca1e27676dc4524e45e1cf60ae23fe6a149c7958eac2af3f5
     container_name: pinstack-kafka-test
     hostname: kafka-test
     ports:
@@ -429,7 +437,7 @@ services:
   # Kafka Topics Initialization (упрощенная)
   ##################
   kafka-topics-init-test:
-    image: confluentinc/cp-kafka:latest
+    image: *test-kafka-image
     container_name: pinstack-kafka-topics-init-test
     depends_on:
       kafka-test:
@@ -437,7 +445,7 @@ services:
     networks:
       - pinstack-test
     command: >
-      bash -c "
+      bash -ec "
         echo 'Ожидаем готовности Kafka...'
         sleep 5
       
@@ -510,6 +518,7 @@ services:
     command: ./migrator -command up
 
   notification-service-test:
+    dns_opt: *test-dns-options
     container_name: pinstack-notification-service-test
     build:
       context: ${NOTIFICATION_SERVICE_CONTEXT:-https://github.com/Soloda1/pinstack-notification-service.git}

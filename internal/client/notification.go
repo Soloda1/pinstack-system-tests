@@ -39,29 +39,6 @@ func (nc *NotificationClient) GetNotificationByID(notificationID int64) (*fixtur
 	return &response, nil
 }
 
-func (nc *NotificationClient) SendNotification(req fixtures.SendNotificationRequest) (*fixtures.SendNotificationResponse, error) {
-	nc.client.log.Info("Sending notification",
-		slog.Int64("user_id", req.UserID),
-		slog.String("type", req.Type),
-	)
-
-	var response fixtures.SendNotificationResponse
-	err := nc.client.Post("/v1/notification/send", req, &response)
-	if err != nil {
-		nc.client.log.Error("Failed to send notification",
-			slog.Int64("user_id", req.UserID),
-			slog.String("type", req.Type),
-			slog.String("error", err.Error()),
-		)
-		return nil, err
-	}
-
-	nc.client.log.Info("Notification sent successfully",
-		slog.String("message", response.Message),
-	)
-	return &response, nil
-}
-
 func (nc *NotificationClient) ReadNotification(notificationID int64) (*fixtures.ReadNotificationResponse, error) {
 	nc.client.log.Debug("Marking notification as read", slog.Int64("notification_id", notificationID))
 

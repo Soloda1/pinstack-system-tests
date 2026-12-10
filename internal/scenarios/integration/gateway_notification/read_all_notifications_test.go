@@ -4,59 +4,22 @@ import (
 	"github.com/soloda1/pinstack-proto-definitions/custom_errors"
 	"testing"
 
-	"github.com/Soloda1/pinstack-system-tests/internal/fixtures"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func setupReadAllNotificationsTest(t *testing.T, tc *TestContext) (senderToken string, recipientID int64, recipientToken string, teardown func()) {
-	t.Helper()
-
-	senderRegisterReq := fixtures.GenerateRegisterRequest()
-	log.Info("Setting up read all notifications test - registering sender", "test", t.Name(), "username", senderRegisterReq.Username)
-
-	senderTokens, err := tc.AuthClient.Register(*senderRegisterReq)
-	require.NoError(t, err, "Failed to register sender user")
-
-	senderUser, err := tc.UserClient.GetUserByUsername(senderRegisterReq.Username)
-	require.NoError(t, err, "Failed to get sender user info")
-
-	tc.TrackUserForCleanup(senderUser.ID, senderUser.Username, senderTokens.AccessToken)
-
-	recipientRegisterReq := fixtures.GenerateRegisterRequest()
-	log.Info("Setting up read all notifications test - registering recipient", "test", t.Name(), "username", recipientRegisterReq.Username)
-
-	recipientTokens, err := tc.AuthClient.Register(*recipientRegisterReq)
-	require.NoError(t, err, "Failed to register recipient user")
-
-	recipientUser, err := tc.UserClient.GetUserByUsername(recipientRegisterReq.Username)
-	require.NoError(t, err, "Failed to get recipient user info")
-
-	tc.TrackUserForCleanup(recipientUser.ID, recipientUser.Username, recipientTokens.AccessToken)
-
-	return senderTokens.AccessToken, recipientUser.ID, recipientTokens.AccessToken, func() {
-		log.Info("Read all notifications test complete, local cleanup", "test", t.Name())
-		tc.APIClient.SetToken("")
-	}
-}
 
 func TestReadAllNotificationsSuccess(t *testing.T) {
 	t.Parallel()
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	senderToken, recipientID, recipientToken, teardown := setupReadAllNotificationsTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
-	tc.APIClient.SetToken(senderToken)
-	notificationsToSend := 3
+	notificationCount := 3
 
-	for i := 0; i < notificationsToSend; i++ {
-		sendReq := fixtures.GenerateSendNotificationRequest(recipientID)
-		sendResp, err := tc.NotificationClient.SendNotification(*sendReq)
-		require.NoError(t, err, "Failed to send notification %d", i+1)
-
-		tc.TrackNotificationForCleanup(sendResp.NotificationID, recipientID, senderToken, recipientToken)
+	for i := 0; i < notificationCount; i++ {
+		tc.seedNotification(t, recipientID, recipientToken)
 	}
 
 	tc.APIClient.SetToken(recipientToken)
@@ -78,7 +41,7 @@ func TestReadAllNotificationsSuccess(t *testing.T) {
 
 	log.Info("Successfully marked all notifications as read",
 		"recipient_id", recipientID,
-		"notifications_count", notificationsToSend)
+		"notifications_count", notificationCount)
 }
 
 func TestReadAllNotificationsNoNotifications(t *testing.T) {
@@ -86,7 +49,7 @@ func TestReadAllNotificationsNoNotifications(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	_, recipientID, recipientToken, teardown := setupReadAllNotificationsTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken(recipientToken)
@@ -107,7 +70,7 @@ func TestReadAllNotificationsUnauthorized(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	_, recipientID, _, teardown := setupReadAllNotificationsTest(t, tc)
+	_, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken("")
@@ -126,7 +89,7 @@ func TestReadAllNotificationsInvalidToken(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	_, recipientID, _, teardown := setupReadAllNotificationsTest(t, tc)
+	_, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken("invalid_token_12345")
@@ -145,15 +108,10 @@ func TestReadAllNotificationsAlreadyRead(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	senderToken, recipientID, recipientToken, teardown := setupReadAllNotificationsTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
-	tc.APIClient.SetToken(senderToken)
-	sendReq := fixtures.GenerateSendNotificationRequest(recipientID)
-	sendResp, err := tc.NotificationClient.SendNotification(*sendReq)
-	require.NoError(t, err, "Failed to send notification")
-
-	tc.TrackNotificationForCleanup(sendResp.NotificationID, recipientID, senderToken, recipientToken)
+	tc.seedNotification(t, recipientID, recipientToken)
 
 	tc.APIClient.SetToken(recipientToken)
 
@@ -173,20 +131,15 @@ func TestReadAllNotificationsWithMixedReadStatus(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	senderToken, recipientID, recipientToken, teardown := setupReadAllNotificationsTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
-	tc.APIClient.SetToken(senderToken)
-	notificationsToSend := 5
+	notificationCount := 5
 	var sentNotificationIDs []int64
 
-	for i := 0; i < notificationsToSend; i++ {
-		sendReq := fixtures.GenerateSendNotificationRequest(recipientID)
-		sendResp, err := tc.NotificationClient.SendNotification(*sendReq)
-		require.NoError(t, err, "Failed to send notification %d", i+1)
-
-		sentNotificationIDs = append(sentNotificationIDs, sendResp.NotificationID)
-		tc.TrackNotificationForCleanup(sendResp.NotificationID, recipientID, senderToken, recipientToken)
+	for i := 0; i < notificationCount; i++ {
+		notificationID := tc.seedNotification(t, recipientID, recipientToken)
+		sentNotificationIDs = append(sentNotificationIDs, notificationID)
 	}
 
 	tc.APIClient.SetToken(recipientToken)
@@ -210,5 +163,5 @@ func TestReadAllNotificationsWithMixedReadStatus(t *testing.T) {
 
 	log.Info("Successfully marked all notifications as read with mixed initial status",
 		"recipient_id", recipientID,
-		"notifications_count", notificationsToSend)
+		"notifications_count", notificationCount)
 }

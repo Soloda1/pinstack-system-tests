@@ -9,52 +9,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func setupGetNotificationByIDTest(t *testing.T, tc *TestContext) (senderToken string, recipientID int64, recipientToken string, notificationID int64, teardown func()) {
-	t.Helper()
-
-	senderRegisterReq := fixtures.GenerateRegisterRequest()
-	log.Info("Setting up get notification by ID test - registering sender", "test", t.Name(), "username", senderRegisterReq.Username)
-
-	senderTokens, err := tc.AuthClient.Register(*senderRegisterReq)
-	require.NoError(t, err, "Failed to register sender user")
-
-	senderUser, err := tc.UserClient.GetUserByUsername(senderRegisterReq.Username)
-	require.NoError(t, err, "Failed to get sender user info")
-
-	tc.TrackUserForCleanup(senderUser.ID, senderUser.Username, senderTokens.AccessToken)
-
-	recipientRegisterReq := fixtures.GenerateRegisterRequest()
-	log.Info("Setting up get notification by ID test - registering recipient", "test", t.Name(), "username", recipientRegisterReq.Username)
-
-	recipientTokens, err := tc.AuthClient.Register(*recipientRegisterReq)
-	require.NoError(t, err, "Failed to register recipient user")
-
-	recipientUser, err := tc.UserClient.GetUserByUsername(recipientRegisterReq.Username)
-	require.NoError(t, err, "Failed to get recipient user info")
-
-	tc.TrackUserForCleanup(recipientUser.ID, recipientUser.Username, recipientTokens.AccessToken)
-
-	tc.APIClient.SetToken(senderTokens.AccessToken)
-	sendReq := fixtures.GenerateSendNotificationRequest(recipientUser.ID)
-
-	sendResp, err := tc.NotificationClient.SendNotification(*sendReq)
-	require.NoError(t, err, "Failed to send notification for test setup")
-	require.NotEmpty(t, sendResp.NotificationID, "Notification ID should not be empty")
-
-	tc.TrackNotificationForCleanup(sendResp.NotificationID, recipientUser.ID, senderTokens.AccessToken, recipientTokens.AccessToken)
-
-	return senderTokens.AccessToken, recipientUser.ID, recipientTokens.AccessToken, sendResp.NotificationID, func() {
-		log.Info("Get notification by ID test complete, local cleanup", "test", t.Name())
-		tc.APIClient.SetToken("")
-	}
-}
-
 func TestGetNotificationByIDSuccess(t *testing.T) {
 	t.Parallel()
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	_, recipientID, recipientAccessToken, notificationID, teardown := setupGetNotificationByIDTest(t, tc)
+	recipientID, recipientAccessToken, notificationID, teardown := setupNotification(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken(recipientAccessToken)
@@ -79,7 +39,7 @@ func TestGetNotificationByIDUnauthorized(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	_, _, _, notificationID, teardown := setupGetNotificationByIDTest(t, tc)
+	_, _, notificationID, teardown := setupNotification(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken("")
@@ -98,10 +58,12 @@ func TestGetNotificationByIDForbidden(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	senderToken, _, _, notificationID, teardown := setupGetNotificationByIDTest(t, tc)
+	_, _, notificationID, teardown := setupNotification(t, tc)
 	defer teardown()
 
-	tc.APIClient.SetToken(senderToken)
+	otherToken, _, otherTeardown := setupTestUser(t, tc)
+	defer otherTeardown()
+	tc.APIClient.SetToken(otherToken)
 
 	notification, err := tc.NotificationClient.GetNotificationByID(notificationID)
 

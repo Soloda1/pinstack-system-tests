@@ -2,7 +2,6 @@ package scenarios
 
 import (
 	"flag"
-	"log/slog"
 	"os"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/Soloda1/pinstack-system-tests/internal/client"
 	"github.com/Soloda1/pinstack-system-tests/internal/fixtures"
 	"github.com/Soloda1/pinstack-system-tests/internal/logger"
+	"github.com/stretchr/testify/require"
 )
 
 var (
@@ -440,119 +440,65 @@ func testFollowingUsers(t *testing.T) {
 		"followee", otherUser.Username)
 }
 
-// testNotifications tests sending and receiving notifications
+// testNotifications verifies delivery of the follow event through Outbox and Kafka.
 func testNotifications(t *testing.T) {
-	journey, _, _, teardown := setup(t)
-	defer teardown()
+	followerJourney, followerToken, _, followerTeardown := setup(t)
+	defer followerTeardown()
+	recipientJourney, recipientToken, _, recipientTeardown := setup(t)
+	defer recipientTeardown()
 
-	user, err := userClient.GetUserByUsername(journey.RegisterRequest.Username)
-	if err != nil {
-		t.Fatalf("Failed to get user: %v", err)
-	}
+	follower, err := userClient.GetUserByUsername(followerJourney.RegisterRequest.Username)
+	require.NoError(t, err)
+	recipient, err := userClient.GetUserByUsername(recipientJourney.RegisterRequest.Username)
+	require.NoError(t, err)
 
-	notifPayload := map[string]interface{}{
-		"message": "Test notification for e2e testing",
-	}
-
-	notifReq := fixtures.SendNotificationRequest{
-		UserID:  user.ID,
-		Type:    fixtures.NotificationTypeSystem,
-		Payload: notifPayload,
-	}
-
-	// Send the notification
-	sendResp, err := notifClient.SendNotification(notifReq)
-	if err != nil {
-		t.Fatalf("Failed to send notification: %v", err)
-	}
-
-	var notificationID int64
-
-	// Log notification ID and API response
-	log.Info("Notification sent",
-		slog.String("message", sendResp.Message),
-		slog.Any("response", sendResp))
-
-	// Get notification feed
-	feedResp, err := notifClient.GetUserNotificationFeed(user.ID, 1, 10)
-	if err != nil {
-		t.Fatalf("Failed to get notification feed: %v", err)
-	}
-
-	// Verify that the feed is not empty
-	if len(feedResp.Notifications) == 0 {
-		t.Error("Expected at least one notification in feed after sending")
-	} else {
-		// Get the latest notification for further checks
-		latestNotif := feedResp.Notifications[0]
-
-		// Set the ID for subsequent operations
-		notificationID = latestNotif.ID
-
-		// Add notification ID to cleanup list
-		notificationInfo := NotificationCleanupInfo{
-			ID:          notificationID,
-			AccessToken: apiClient.GetToken(), // Get current token
+	apiClient.SetToken(followerToken)
+	_, err = relationClient.Follow(recipient.ID)
+	require.NoError(t, err)
+	defer func() {
+		apiClient.SetToken(followerToken)
+		if _, err := relationClient.Unfollow(recipient.ID); err != nil {
+			t.Errorf("clean up test subscription: %v", err)
 		}
-		createdNotifications = append(createdNotifications, notificationInfo)
-		log.Debug("Added notification to cleanup list", "notification_id", notificationID)
+	}()
 
-		log.Info("Found notification in feed",
-			slog.Int64("notification_id", latestNotif.ID),
-			slog.String("type", latestNotif.Type))
-
-		// Verify notification data
-		if latestNotif.Type != fixtures.NotificationTypeSystem {
-			t.Errorf("Expected notification type %s, got %s", fixtures.NotificationTypeSystem, latestNotif.Type)
-		}
-
-		if latestNotif.IsRead {
-			t.Error("Expected notification to be unread")
-		}
-	}
-
-	// Get unread count
-	unreadResp, err := notifClient.GetUnreadCount(user.ID)
-	if err != nil {
-		t.Fatalf("Failed to get unread count: %v", err)
-	}
-
-	if unreadResp.Count < 1 {
-		t.Error("Expected at least 1 unread notification")
-	}
-
-	readResp, err := notifClient.ReadNotification(notificationID)
-	if err != nil {
-		t.Errorf("Failed to mark notification as read: %v. Make sure token is valid and user owns the notification.", err)
-	} else {
-		if !readResp.Success {
-			t.Errorf("Expected successful read notification response but got unsuccessful.")
-		} else {
-			// Verify notification is marked as read
-			notif, err := notifClient.GetNotificationByID(notificationID)
-			if err != nil {
-				t.Errorf("Failed to get notification by ID: %v", err)
-			} else if !notif.IsRead {
-				t.Errorf("Notification was not marked as read. API returned IsRead=false.")
-			} else {
-				log.Info("Successfully marked notification as read", "notification_id", notificationID)
+	apiClient.SetToken(recipientToken)
+	var notification *fixtures.Notification
+	for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		feed, err := notifClient.GetUserNotificationFeed(recipient.ID, 1, 10)
+		require.NoError(t, err)
+		for _, item := range feed.Notifications {
+			payload, _ := item.Payload.(map[string]any)
+			if item.Type == fixtures.NotificationTypeFollowCreated && item.UserID == recipient.ID &&
+				payload["follower_id"] == float64(follower.ID) && payload["followee_id"] == float64(recipient.ID) {
+				notification = &item
+				break
 			}
 		}
+		if notification != nil {
+			break
+		}
 	}
+	require.NotNil(t, notification, "expected a notification for this subscription")
+	createdNotifications = append(createdNotifications, NotificationCleanupInfo{
+		ID:          notification.ID,
+		AccessToken: recipientToken,
+	})
+	require.False(t, notification.IsRead)
 
-	// Get the final unread notification count
-	finalUnreadResp, err := notifClient.GetUnreadCount(user.ID)
-	if err != nil {
-		t.Errorf("Failed to get final unread count: %v", err)
-	} else if finalUnreadResp.Count >= unreadResp.Count {
-		// We expect the unread count to decrease after marking notifications as read
-		t.Errorf("Unexpected unread count after marking notifications as read. Expected < %d, got %d",
-			unreadResp.Count, finalUnreadResp.Count)
-	}
+	unread, err := notifClient.GetUnreadCount(recipient.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, unread.Count)
 
-	log.Info("Completed notifications test",
-		"user_id", user.ID,
-		"notification_id", notificationID,
-		"initial_unread_count", unreadResp.Count,
-		"final_unread_count", finalUnreadResp.Count)
+	read, err := notifClient.ReadNotification(notification.ID)
+	require.NoError(t, err)
+	require.True(t, read.Success)
+
+	fetched, err := notifClient.GetNotificationByID(notification.ID)
+	require.NoError(t, err)
+	require.True(t, fetched.IsRead)
+
+	unread, err = notifClient.GetUnreadCount(recipient.ID)
+	require.NoError(t, err)
+	require.Zero(t, unread.Count)
 }

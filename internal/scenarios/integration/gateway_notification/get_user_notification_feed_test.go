@@ -9,43 +9,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func setupGetUserNotificationFeedTest(t *testing.T, tc *TestContext) (senderToken string, recipientID int64, recipientToken string, teardown func()) {
-	t.Helper()
-
-	senderRegisterReq := fixtures.GenerateRegisterRequest()
-	log.Info("Setting up get user notification feed test - registering sender", "test", t.Name(), "username", senderRegisterReq.Username)
-
-	senderTokens, err := tc.AuthClient.Register(*senderRegisterReq)
-	require.NoError(t, err, "Failed to register sender user")
-
-	senderUser, err := tc.UserClient.GetUserByUsername(senderRegisterReq.Username)
-	require.NoError(t, err, "Failed to get sender user info")
-
-	tc.TrackUserForCleanup(senderUser.ID, senderUser.Username, senderTokens.AccessToken)
-
-	recipientRegisterReq := fixtures.GenerateRegisterRequest()
-	log.Info("Setting up get user notification feed test - registering recipient", "test", t.Name(), "username", recipientRegisterReq.Username)
-
-	recipientTokens, err := tc.AuthClient.Register(*recipientRegisterReq)
-	require.NoError(t, err, "Failed to register recipient user")
-
-	recipientUser, err := tc.UserClient.GetUserByUsername(recipientRegisterReq.Username)
-	require.NoError(t, err, "Failed to get recipient user info")
-
-	tc.TrackUserForCleanup(recipientUser.ID, recipientUser.Username, recipientTokens.AccessToken)
-
-	return senderTokens.AccessToken, recipientUser.ID, recipientTokens.AccessToken, func() {
-		log.Info("Get user notification feed test complete, local cleanup", "test", t.Name())
-		tc.APIClient.SetToken("")
-	}
-}
-
 func TestGetUserNotificationFeedEmptyFeed(t *testing.T) {
 	t.Parallel()
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	_, recipientID, recipientToken, teardown := setupGetUserNotificationFeedTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken(recipientToken)
@@ -69,20 +38,15 @@ func TestGetUserNotificationFeedWithNotifications(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	senderToken, recipientID, recipientToken, teardown := setupGetUserNotificationFeedTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
-	tc.APIClient.SetToken(senderToken)
-	notificationsToSend := 5
+	notificationCount := 5
 	var sentNotificationIDs []int64
 
-	for i := 0; i < notificationsToSend; i++ {
-		sendReq := fixtures.GenerateSendNotificationRequest(recipientID)
-		sendResp, err := tc.NotificationClient.SendNotification(*sendReq)
-		require.NoError(t, err, "Failed to send notification %d", i+1)
-
-		sentNotificationIDs = append(sentNotificationIDs, sendResp.NotificationID)
-		tc.TrackNotificationForCleanup(sendResp.NotificationID, recipientID, senderToken, recipientToken)
+	for i := 0; i < notificationCount; i++ {
+		notificationID := tc.seedNotification(t, recipientID, recipientToken)
+		sentNotificationIDs = append(sentNotificationIDs, notificationID)
 	}
 
 	tc.APIClient.SetToken(recipientToken)
@@ -92,8 +56,8 @@ func TestGetUserNotificationFeedWithNotifications(t *testing.T) {
 	require.NoError(t, err, "Failed to get notification feed")
 	require.NotNil(t, feedResp, "Feed response should not be nil")
 
-	assert.Equal(t, notificationsToSend, len(feedResp.Notifications), "Should return all sent notifications")
-	assert.Equal(t, notificationsToSend, feedResp.Total, "Total count should match sent notifications")
+	assert.Equal(t, notificationCount, len(feedResp.Notifications), "Should return all sent notifications")
+	assert.Equal(t, notificationCount, feedResp.Total, "Total count should match sent notifications")
 	assert.Equal(t, 1, feedResp.Page, "Page should be 1")
 	assert.Equal(t, 10, feedResp.Limit, "Limit should be 10")
 	assert.Equal(t, 1, feedResp.TotalPages, "Total pages should be 1")
@@ -117,18 +81,13 @@ func TestGetUserNotificationFeedPagination(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	senderToken, recipientID, recipientToken, teardown := setupGetUserNotificationFeedTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
-	tc.APIClient.SetToken(senderToken)
-	notificationsToSend := 15
+	notificationCount := 15
 
-	for i := 0; i < notificationsToSend; i++ {
-		sendReq := fixtures.GenerateSendNotificationRequest(recipientID)
-		sendResp, err := tc.NotificationClient.SendNotification(*sendReq)
-		require.NoError(t, err, "Failed to send notification %d", i+1)
-
-		tc.TrackNotificationForCleanup(sendResp.NotificationID, recipientID, senderToken, recipientToken)
+	for i := 0; i < notificationCount; i++ {
+		tc.seedNotification(t, recipientID, recipientToken)
 	}
 
 	tc.APIClient.SetToken(recipientToken)
@@ -138,7 +97,7 @@ func TestGetUserNotificationFeedPagination(t *testing.T) {
 	require.NotNil(t, feedResp1, "First page response should not be nil")
 
 	assert.Equal(t, 10, len(feedResp1.Notifications), "First page should return 10 notifications")
-	assert.Equal(t, notificationsToSend, feedResp1.Total, "Total count should match sent notifications")
+	assert.Equal(t, notificationCount, feedResp1.Total, "Total count should match sent notifications")
 	assert.Equal(t, 1, feedResp1.Page, "Page should be 1")
 	assert.Equal(t, 10, feedResp1.Limit, "Limit should be 10")
 	assert.Equal(t, 2, feedResp1.TotalPages, "Total pages should be 2")
@@ -148,7 +107,7 @@ func TestGetUserNotificationFeedPagination(t *testing.T) {
 	require.NotNil(t, feedResp2, "Second page response should not be nil")
 
 	assert.Equal(t, 5, len(feedResp2.Notifications), "Second page should return 5 notifications")
-	assert.Equal(t, notificationsToSend, feedResp2.Total, "Total count should match sent notifications")
+	assert.Equal(t, notificationCount, feedResp2.Total, "Total count should match sent notifications")
 	assert.Equal(t, 2, feedResp2.Page, "Page should be 2")
 	assert.Equal(t, 10, feedResp2.Limit, "Limit should be 10")
 	assert.Equal(t, 2, feedResp2.TotalPages, "Total pages should be 2")
@@ -163,7 +122,7 @@ func TestGetUserNotificationFeedPagination(t *testing.T) {
 	}
 
 	log.Info("Successfully tested pagination",
-		"total_notifications", notificationsToSend,
+		"total_notifications", notificationCount,
 		"page1_count", len(feedResp1.Notifications),
 		"page2_count", len(feedResp2.Notifications))
 }
@@ -173,7 +132,7 @@ func TestGetUserNotificationFeedUnauthorized(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	_, recipientID, _, teardown := setupGetUserNotificationFeedTest(t, tc)
+	_, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken("")

@@ -18,20 +18,6 @@ func NewUserClient(client *Client) *UserClient {
 	}
 }
 
-func (uc *UserClient) CreateUser(req fixtures.CreateUserRequest) (*fixtures.CreateUserResponse, error) {
-	uc.client.log.Info("Creating new user", slog.String("username", req.Username), slog.String("email", req.Email))
-
-	var response fixtures.CreateUserResponse
-	err := uc.client.Post("/v1/users", req, &response)
-	if err != nil {
-		uc.client.log.Error("Failed to create user", slog.String("username", req.Username), slog.String("error", err.Error()))
-		return nil, err
-	}
-
-	uc.client.log.Info("User created successfully", slog.Int64("user_id", response.ID), slog.String("username", response.Username))
-	return &response, nil
-}
-
 func (uc *UserClient) GetUserByID(userID int64) (*fixtures.User, error) {
 	uc.client.log.Debug("Getting user by ID", slog.Int64("user_id", userID))
 

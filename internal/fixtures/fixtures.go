@@ -159,17 +159,6 @@ func GenerateUser() *User {
 	}
 }
 
-func GenerateCreateUserRequest() *CreateUserRequest {
-	return &CreateUserRequest{
-		Username:  gofakeit.Username(),
-		Email:     gofakeit.Email(),
-		Password:  gofakeit.Password(true, true, true, true, false, DefaultNewPasswordLength),
-		FullName:  gofakeit.Name(),
-		Bio:       gofakeit.HipsterSentence(BioSentences),
-		AvatarURL: gofakeit.ImageURL(AvatarSize, AvatarSize),
-	}
-}
-
 func GenerateUpdateUserRequest(id int64, username, email, fullName, bio string) *UpdateUserRequest {
 	if username == "" {
 		username = gofakeit.Username()
@@ -422,17 +411,6 @@ func GenerateNotification(userId int64) *Notification {
 		Payload:   map[string]interface{}{PayloadDataKey: gofakeit.Sentence(TitleSentences)},
 		IsRead:    safeRandIntn(RandomBoolModulo) == 1,
 		CreatedAt: time.Now().Add(-time.Duration(safeRandIntn(MaxHoursAfterCreation)) * time.Hour),
-	}
-}
-
-func GenerateSendNotificationRequest(userId int64) *SendNotificationRequest {
-	if userId == 0 {
-		userId = int64(safeRandIntn(MaxTestID) + 1)
-	}
-	return &SendNotificationRequest{
-		UserID:  userId,
-		Type:    NotificationTypes[safeRandIntn(len(NotificationTypes))],
-		Payload: map[string]interface{}{PayloadDataKey: gofakeit.Sentence(TitleSentences)},
 	}
 }
 

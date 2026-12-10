@@ -137,3 +137,23 @@ func TestRegisterConflict(t *testing.T) {
 		assert.Contains(t, err.Error(), custom_errors.ErrEmailExists.Error())
 	})
 }
+
+func TestRegisterAndLoginWithoutFullName(t *testing.T) {
+	t.Parallel()
+	tc := NewTestContext()
+	defer tc.Cleanup()
+
+	request := fixtures.GenerateRegisterRequest()
+	request.FullName = ""
+	tokens, err := tc.AuthClient.Register(*request)
+	require.NoError(t, err)
+
+	user, err := tc.UserClient.GetUserByUsername(request.Username)
+	require.NoError(t, err)
+	tc.TrackUserForCleanup(user.ID, user.Username, tokens.AccessToken)
+	assert.Empty(t, user.FullName)
+
+	login, err := tc.AuthClient.Login(*fixtures.GenerateLoginRequest(request.Username, request.Password))
+	require.NoError(t, err)
+	assert.NotEmpty(t, login.AccessToken)
+}

@@ -63,17 +63,6 @@ type User struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type CreateUserRequest struct {
-	Username  string `json:"username"`
-	Email     string `json:"email"`
-	Password  string `json:"password"`
-	FullName  string `json:"full_name,omitempty"`
-	Bio       string `json:"bio,omitempty"`
-	AvatarURL string `json:"avatar_url,omitempty"`
-}
-
-type CreateUserResponse User
-
 type UpdateUserRequest struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username,omitempty"`
@@ -214,17 +203,6 @@ type Notification struct {
 	Payload   interface{} `json:"payload"`
 	IsRead    bool        `json:"is_read"`
 	CreatedAt time.Time   `json:"created_at"`
-}
-
-type SendNotificationRequest struct {
-	UserID  int64       `json:"user_id"`
-	Type    string      `json:"type"`
-	Payload interface{} `json:"payload,omitempty"`
-}
-
-type SendNotificationResponse struct {
-	NotificationID int64  `json:"notification_id"`
-	Message        string `json:"message"`
 }
 
 type ReadNotificationResponse struct {

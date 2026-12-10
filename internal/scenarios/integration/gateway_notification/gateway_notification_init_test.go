@@ -26,7 +26,6 @@ type UserCleanupInfo struct {
 type NotificationCleanupInfo struct {
 	ID                   int64
 	UserID               int64
-	SenderAccessToken    string
 	RecipientAccessToken string
 }
 
@@ -65,14 +64,13 @@ func (tc *TestContext) TrackUserForCleanup(userID int64, username, accessToken s
 	log.Debug("Added user to cleanup list", "user_id", userID, "username", username)
 }
 
-func (tc *TestContext) TrackNotificationForCleanup(notificationID, userID int64, senderAccessToken, recipientAccessToken string) {
+func (tc *TestContext) TrackNotificationForCleanup(notificationID, userID int64, recipientAccessToken string) {
 	tc.mu.Lock()
 	defer tc.mu.Unlock()
 
 	notificationInfo := NotificationCleanupInfo{
 		ID:                   notificationID,
 		UserID:               userID,
-		SenderAccessToken:    senderAccessToken,
 		RecipientAccessToken: recipientAccessToken,
 	}
 	tc.CreatedNotifications = append(tc.CreatedNotifications, notificationInfo)

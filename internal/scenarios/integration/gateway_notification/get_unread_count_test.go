@@ -9,43 +9,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func setupGetUnreadCountTest(t *testing.T, tc *TestContext) (senderToken string, recipientID int64, recipientToken string, teardown func()) {
-	t.Helper()
-
-	senderRegisterReq := fixtures.GenerateRegisterRequest()
-	log.Info("Setting up get unread count test - registering sender", "test", t.Name(), "username", senderRegisterReq.Username)
-
-	senderTokens, err := tc.AuthClient.Register(*senderRegisterReq)
-	require.NoError(t, err, "Failed to register sender user")
-
-	senderUser, err := tc.UserClient.GetUserByUsername(senderRegisterReq.Username)
-	require.NoError(t, err, "Failed to get sender user info")
-
-	tc.TrackUserForCleanup(senderUser.ID, senderUser.Username, senderTokens.AccessToken)
-
-	recipientRegisterReq := fixtures.GenerateRegisterRequest()
-	log.Info("Setting up get unread count test - registering recipient", "test", t.Name(), "username", recipientRegisterReq.Username)
-
-	recipientTokens, err := tc.AuthClient.Register(*recipientRegisterReq)
-	require.NoError(t, err, "Failed to register recipient user")
-
-	recipientUser, err := tc.UserClient.GetUserByUsername(recipientRegisterReq.Username)
-	require.NoError(t, err, "Failed to get recipient user info")
-
-	tc.TrackUserForCleanup(recipientUser.ID, recipientUser.Username, recipientTokens.AccessToken)
-
-	return senderTokens.AccessToken, recipientUser.ID, recipientTokens.AccessToken, func() {
-		log.Info("Get unread count test complete, local cleanup", "test", t.Name())
-		tc.APIClient.SetToken("")
-	}
-}
-
 func TestGetUnreadCountSuccess(t *testing.T) {
 	t.Parallel()
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	senderToken, recipientID, recipientToken, teardown := setupGetUnreadCountTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken(recipientToken)
@@ -53,23 +22,18 @@ func TestGetUnreadCountSuccess(t *testing.T) {
 	require.NoError(t, err, "Failed to get initial unread count")
 	assert.Equal(t, 0, countResp.Count, "Initial unread count should be 0")
 
-	tc.APIClient.SetToken(senderToken)
-	notificationsToSend := 3
+	notificationCount := 3
 
-	for i := 0; i < notificationsToSend; i++ {
-		sendReq := fixtures.GenerateSendNotificationRequest(recipientID)
-		sendResp, err := tc.NotificationClient.SendNotification(*sendReq)
-		require.NoError(t, err, "Failed to send notification %d", i+1)
-
-		tc.TrackNotificationForCleanup(sendResp.NotificationID, recipientID, senderToken, recipientToken)
+	for i := 0; i < notificationCount; i++ {
+		tc.seedNotification(t, recipientID, recipientToken)
 	}
 
 	tc.APIClient.SetToken(recipientToken)
 	countResp, err = tc.NotificationClient.GetUnreadCount(recipientID)
-	require.NoError(t, err, "Failed to get unread count after sending notifications")
-	assert.Equal(t, notificationsToSend, countResp.Count, "Unread count should match sent notifications")
+	require.NoError(t, err, "Failed to get unread count after seeding notifications")
+	assert.Equal(t, notificationCount, countResp.Count, "Unread count should match sent notifications")
 
-	log.Info("Successfully verified unread count", "expected", notificationsToSend, "actual", countResp.Count)
+	log.Info("Successfully verified unread count", "expected", notificationCount, "actual", countResp.Count)
 }
 
 func TestGetUnreadCountAfterReadingNotifications(t *testing.T) {
@@ -77,33 +41,28 @@ func TestGetUnreadCountAfterReadingNotifications(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	senderToken, recipientID, recipientToken, teardown := setupGetUnreadCountTest(t, tc)
+	recipientToken, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
-	tc.APIClient.SetToken(senderToken)
-	notificationsToSend := 3
+	notificationCount := 3
 	var sentNotificationIDs []int64
 
-	for i := 0; i < notificationsToSend; i++ {
-		sendReq := fixtures.GenerateSendNotificationRequest(recipientID)
-		sendResp, err := tc.NotificationClient.SendNotification(*sendReq)
-		require.NoError(t, err, "Failed to send notification %d", i+1)
-
-		sentNotificationIDs = append(sentNotificationIDs, sendResp.NotificationID)
-		tc.TrackNotificationForCleanup(sendResp.NotificationID, recipientID, senderToken, recipientToken)
+	for i := 0; i < notificationCount; i++ {
+		notificationID := tc.seedNotification(t, recipientID, recipientToken)
+		sentNotificationIDs = append(sentNotificationIDs, notificationID)
 	}
 
 	tc.APIClient.SetToken(recipientToken)
 	countResp, err := tc.NotificationClient.GetUnreadCount(recipientID)
 	require.NoError(t, err, "Failed to get initial unread count")
-	assert.Equal(t, notificationsToSend, countResp.Count, "Initial unread count should match sent notifications")
+	assert.Equal(t, notificationCount, countResp.Count, "Initial unread count should match sent notifications")
 
 	_, err = tc.NotificationClient.ReadNotification(sentNotificationIDs[0])
 	require.NoError(t, err, "Failed to mark notification as read")
 
 	countResp, err = tc.NotificationClient.GetUnreadCount(recipientID)
 	require.NoError(t, err, "Failed to get unread count after reading one notification")
-	assert.Equal(t, notificationsToSend-1, countResp.Count, "Unread count should decrease by 1")
+	assert.Equal(t, notificationCount-1, countResp.Count, "Unread count should decrease by 1")
 
 	_, err = tc.NotificationClient.ReadAllUserNotifications(recipientID)
 	require.NoError(t, err, "Failed to mark all notifications as read")
@@ -120,7 +79,7 @@ func TestGetUnreadCountUnauthorized(t *testing.T) {
 	tc := NewTestContext()
 	defer tc.Cleanup()
 
-	_, recipientID, _, teardown := setupGetUnreadCountTest(t, tc)
+	_, recipientID, teardown := setupTestUser(t, tc)
 	defer teardown()
 
 	tc.APIClient.SetToken("")

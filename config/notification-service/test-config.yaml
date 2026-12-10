@@ -21,9 +21,6 @@ kafka:
   linger_ms: 5
   relation_topic: "relation-events"
   consumer_group_id: "notification-service-test"
-  auto_offset_reset: "earliest"
-  enable_auto_commit: true
-  auto_commit_interval_ms: 5000
   session_timeout_ms: 10000
   max_poll_interval_ms: 300000
 

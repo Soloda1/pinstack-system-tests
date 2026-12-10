@@ -217,35 +217,63 @@ func TestFollowUserWithNotificationGeneration(t *testing.T) {
 
 	followerToken, followerID, followeeToken, followeeID, teardown := setupFollowUserTest(t, tc)
 	defer teardown()
-
 	tc.APIClient.SetToken(followerToken)
 
-	followResp, err := tc.RelationClient.Follow(followeeID)
-	require.NoError(t, err, "Failed to follow user")
-	assert.NotNil(t, followResp, "Response should not be nil")
-
+	_, err := tc.RelationClient.Follow(followeeID)
+	require.NoError(t, err)
 	tc.TrackRelationForCleanup(followerID, followeeID, followerToken)
+	waitForFollowNotification(t, tc, followerID, followeeID, followeeToken)
+}
 
-	tc.DiscoverAndTrackAllNotifications(followeeID, followeeToken)
+func TestFollowUserConcurrentRequests(t *testing.T) {
+	t.Parallel()
+	tc := NewTestContext()
+	defer tc.Cleanup()
 
-	time.Sleep(outboxTickInterval + 100*time.Millisecond)
-	tc.APIClient.SetToken(followeeToken)
-	feedResp, err := tc.NotificationClient.GetUserNotificationFeed(followeeID, 1, 10)
-	require.NoError(t, err, "Failed to get notification feed")
+	followerToken, followerID, followeeToken, followeeID, teardown := setupFollowUserTest(t, tc)
+	defer teardown()
+	tc.APIClient.SetToken(followerToken)
 
-	var foundFollowNotification bool
-	for _, notification := range feedResp.Notifications {
-		if notification.Type == "follow_created" {
-			foundFollowNotification = true
-			log.Info("Found follow_created notification", "notification_id", notification.ID, "followee_id", followeeID)
-			break
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			_, err := tc.RelationClient.Follow(followeeID)
+			results <- err
+		}()
+	}
+	close(start)
+
+	var resultsByError []string
+	for range 2 {
+		if err := <-results; err != nil {
+			resultsByError = append(resultsByError, err.Error())
+		} else {
+			tc.TrackRelationForCleanup(followerID, followeeID, followerToken)
+			resultsByError = append(resultsByError, "")
 		}
 	}
+	require.ElementsMatch(t, []string{"", custom_errors.ErrAlreadyFollowing.Error()}, resultsByError)
+	waitForFollowNotification(t, tc, followerID, followeeID, followeeToken)
+}
 
-	assert.True(t, foundFollowNotification, "Should have created follow_created notification")
+func waitForFollowNotification(t *testing.T, tc *TestContext, followerID, followeeID int64, token string) {
+	t.Helper()
+	tc.APIClient.SetToken(token)
 
-	log.Info("Successfully verified follow user with notification generation",
-		"follower_id", followerID,
-		"followee_id", followeeID,
-		"notification_found", foundFollowNotification)
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		feed, err := tc.NotificationClient.GetUserNotificationFeed(followeeID, 1, 10)
+		require.NoError(t, err)
+
+		for _, notification := range feed.Notifications {
+			payload, _ := notification.Payload.(map[string]any)
+			if notification.Type == fixtures.NotificationTypeFollowCreated && notification.UserID == followeeID &&
+				payload["follower_id"] == float64(followerID) && payload["followee_id"] == float64(followeeID) {
+				tc.TrackNotificationForCleanup(notification.ID, followeeID, token)
+				return
+			}
+		}
+	}
+	t.Fatalf("missing follow_created notification for %d -> %d", followerID, followeeID)
 }

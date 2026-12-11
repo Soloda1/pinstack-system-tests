@@ -90,15 +90,15 @@ func (c *Client) makeRequest(method, path string, queryParams url.Values, body i
 		return custom_errors.ErrResponseReadFailed
 	}
 
-	c.log.Debug("response body", slog.Any("body", string(respBody)))
+	c.log.Debug("HTTP response", slog.String("path", path), slog.Int("status", resp.StatusCode))
 
 	if resp.StatusCode >= 300 || resp.StatusCode < 200 {
 		var errorResp fixtures.ErrorBody
 		if err := json.Unmarshal(respBody, &errorResp); err != nil {
-			c.log.Debug("API error failed to unmarshal", slog.String("status code", resp.Status), slog.String("body", string(respBody)))
+			c.log.Debug("API error failed to unmarshal", slog.String("path", path), slog.Int("status", resp.StatusCode))
 			return custom_errors.ErrJSONUnmarshalFailed
 		}
-		c.log.Error("API error", slog.String("status code", resp.Status), slog.Any("errors", errorResp))
+		c.log.Error("API error", slog.String("path", path), slog.Int("status", resp.StatusCode))
 		return fmt.Errorf("%s", errorResp.Message)
 	}
 

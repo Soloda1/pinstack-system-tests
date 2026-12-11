@@ -7,7 +7,7 @@ services:
   # Postgres (user-service)
   ######################
   user-db-test:
-    image: postgres:16-alpine
+    image: &postgres-image postgres:16.16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     container_name: pinstack-user-db-test
     environment:
       POSTGRES_USER: postgres
@@ -93,7 +93,7 @@ services:
   # Postgres (auth-service)
   ######################
   auth-db-test:
-    image: postgres:16-alpine
+    image: *postgres-image
     container_name: pinstack-auth-db-test
     environment:
       POSTGRES_USER: postgres
@@ -177,7 +177,7 @@ services:
   # Postgres (post-service)
   ######################
   post-db-test:
-    image: postgres:16-alpine
+    image: *postgres-image
     container_name: pinstack-post-db-test
     environment:
       POSTGRES_USER: postgres
@@ -263,7 +263,7 @@ services:
   # Postgres (relation-service)
   ######################
   relation-db-test:
-    image: postgres:16-alpine
+    image: *postgres-image
     container_name: pinstack-relation-db-test
     environment:
       POSTGRES_USER: postgres
@@ -470,7 +470,7 @@ services:
   # Postgres (notification-service)
   ######################
   notification-db-test:
-    image: postgres:16-alpine
+    image: *postgres-image
     container_name: pinstack-notification-db-test
     environment:
       POSTGRES_USER: postgres
@@ -556,7 +556,7 @@ services:
   # Redis
   ######################
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: pinstack-redis-test
     ports:
       - "42379:6379"

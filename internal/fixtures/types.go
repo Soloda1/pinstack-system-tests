@@ -120,6 +120,11 @@ type Post struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
+type FeedResponse struct {
+	Posts      []Post  `json:"posts"`
+	NextCursor *string `json:"next_cursor"`
+}
+
 type CreatePostRequest struct {
 	Title      string           `json:"title"`
 	Content    string           `json:"content,omitempty"`

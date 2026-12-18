@@ -245,8 +245,6 @@ services:
       - GOGC=50
     networks:
       - pinstack-test
-    ports:
-      - "42053:50053"
     logging:
       driver: "json-file"
       options:

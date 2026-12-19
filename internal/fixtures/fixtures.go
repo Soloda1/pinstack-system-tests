@@ -1,9 +1,11 @@
 package fixtures
 
 import (
+	cryptorand "crypto/rand"
 	"math/rand"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -92,9 +94,10 @@ func init() {
 // ========= Auth Data Generators =========
 
 func GenerateRegisterRequest() *RegisterRequest {
+	username := strings.ToLower(cryptorand.Text()[:20])
 	return &RegisterRequest{
-		Username:  gofakeit.Username(),
-		Email:     gofakeit.Email(),
+		Username:  username,
+		Email:     username + "@example.test",
 		Password:  gofakeit.Password(true, true, true, true, false, DefaultNewPasswordLength),
 		FullName:  gofakeit.Name(),
 		Bio:       gofakeit.HipsterSentence(BioSentences),

@@ -80,7 +80,6 @@ func follow(t *testing.T, viewer, author feedAccount) {
 	}
 }
 
-// Use the HTTP response directly when the status or JSON envelope is under test.
 func requestFeed(t *testing.T, api *client.Client, query string, status int) map[string]json.RawMessage {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, api.BaseURL+"/v1/feed"+query, nil)

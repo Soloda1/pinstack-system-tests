@@ -15,7 +15,6 @@ func NewFeedClient(client *Client) *FeedClient {
 	return &FeedClient{client: client}
 }
 
-// ListFeed requests the first page when cursor is empty and uses the API default when limit is zero.
 func (fc *FeedClient) ListFeed(limit int, cursor string) (*fixtures.FeedResponse, error) {
 	query := url.Values{}
 	if limit != 0 {

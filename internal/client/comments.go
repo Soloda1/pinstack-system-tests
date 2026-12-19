@@ -25,7 +25,6 @@ func (cc *CommentClient) CreateComment(postID int64, content string) (*fixtures.
 	return &comment, nil
 }
 
-// ListComments requests the first page when cursor is empty and the default size when limit is zero.
 func (cc *CommentClient) ListComments(postID int64, limit int, cursor string) (*fixtures.CommentPage, error) {
 	query := url.Values{}
 	if limit != 0 {

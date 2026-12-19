@@ -110,14 +110,16 @@ type PostAuthor struct {
 }
 
 type Post struct {
-	ID        int64       `json:"id"`
-	Title     string      `json:"title"`
-	Content   string      `json:"content"`
-	Author    PostAuthor  `json:"author"`
-	Media     []PostMedia `json:"media"`
-	Tags      []Tag       `json:"tags"`
-	CreatedAt time.Time   `json:"created_at"`
-	UpdatedAt time.Time   `json:"updated_at"`
+	ID         int64       `json:"id"`
+	Title      string      `json:"title"`
+	Content    string      `json:"content"`
+	Author     PostAuthor  `json:"author"`
+	Media      []PostMedia `json:"media"`
+	Tags       []Tag       `json:"tags"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+	LikesCount *int64      `json:"likes_count,omitempty"`
+	LikedByMe  *bool       `json:"liked_by_me,omitempty"`
 }
 
 type FeedResponse struct {

@@ -206,6 +206,7 @@ func TestUserJourney(t *testing.T) {
 	t.Run("5. Notifications", testNotifications)
 	t.Run("6. Subscription Feed", testSubscriptionFeed)
 	t.Run("7. Post Comments", testPostComments)
+	t.Run("8. Post Likes", testPostLikes)
 }
 
 // TestUserRegistrationAndLogin tests the user registration and login process
